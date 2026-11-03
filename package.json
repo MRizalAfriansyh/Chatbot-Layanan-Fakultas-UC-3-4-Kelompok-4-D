@@ -1,0 +1,12 @@
+{
+  "name": "chatbot-layanan-fakultas",
+  "version": "1.0.0",
+  "description": "Chatbot Layanan Fakultas (Kelompok 4) - UC-03 Tanya Jawab FAQ dan UC-04 Minta Tautan Dokumen",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  }
+}
