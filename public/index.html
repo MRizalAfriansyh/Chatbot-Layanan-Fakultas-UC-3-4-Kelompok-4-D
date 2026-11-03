@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbot Layanan Fakultas</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 480px; margin: 24px auto; padding: 0 16px; }
+  #log { border: 1px solid #ccc; border-radius: 8px; height: 360px; overflow-y: auto; padding: 8px; }
+  .user { text-align: right; margin: 6px 0; }
+  .bot { margin: 6px 0; }
+  .bubble { display: inline-block; padding: 6px 10px; border-radius: 10px; background: #eee; max-width: 85%; }
+  .user .bubble { background: #d8ecff; }
+  form { display: flex; gap: 8px; margin-top: 8px; }
+  input { flex: 1; padding: 8px; }
+</style>
+</head>
+<body>
+<h2>Chatbot Layanan Fakultas</h2>
+<div id="log"></div>
+<form id="chatForm">
+  <input id="messageInput" maxlength="500" placeholder="Ketik pertanyaan..." autocomplete="off">
+  <button type="submit">Kirim</button>
+</form>
+<script>
+  const sessionToken = crypto.randomUUID();
+  const logElement = document.getElementById('log');
+
+  function addBubble(role, text, documents = []) {
+    const row = document.createElement('div');
+    row.className = role;
+    const bubble = document.createElement('span');
+    bubble.className = 'bubble';
+    bubble.textContent = text; // textContent mencegah XSS
+    row.appendChild(bubble);
+    documents.forEach((doc) => {
+      const link = document.createElement('a');
+      link.href = doc.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = doc.title;
+      row.appendChild(document.createElement('br'));
+      row.appendChild(link);
+    });
+    logElement.appendChild(row);
+    logElement.scrollTop = logElement.scrollHeight;
+  }
+
+  document.getElementById('chatForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = document.getElementById('messageInput');
+    const message = input.value;
+    input.value = '';
+    addBubble('user', message);
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, sessionToken }),
+      });
+      const data = await response.json();
+      addBubble('bot', data.reply || data.error, data.documents || []);
+    } catch {
+      addBubble('bot', 'Tidak dapat terhubung ke server.');
+    }
+  });
+</script>
+</body>
+</html>
