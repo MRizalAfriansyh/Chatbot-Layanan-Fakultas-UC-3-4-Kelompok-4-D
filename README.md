@@ -204,6 +204,10 @@ Dijalankan dengan `npm test`. Kolom Sesuai menunjukkan hasil setelah refactor. P
 | TC-12 | FR-08, FR-15 | Satu pertanyaan gagal dan satu berhasil; log_fallback berisi 1 baris, pesan_chat 4 baris | [x] |
 
 Expected result sama dengan actual result untuk seluruh kasus di atas (12 dari 12 lulus).
+Bukti hasil pengujian dan tampilan widget:
+![Hasil npm test](docs/hasil-test.png)
+![Tampilan widget](docs/widget.png)
+![Tampilan widget](docs/widget2.png)
 
 ## 5. Daftar kontribusi anggota
 
@@ -211,7 +215,7 @@ Isi kolom kontribusi sesuai pekerjaan yang benar-benar dilakukan masing-masing a
 
 | Nama | NIM | Kontribusi |
 |------|-----|------------|
-| Muhammad Rizal Afriansyah | 1251420052 | |
-| Rafid Murtaza | 1251420053 | |
-| Tubagus Dzaky Dharmawan | 1251420024 | |
-| Zahran Muhammad Inayaturrahman | 1251420113 | |
+| Muhammad Rizal Afriansyah | 1251420052 | 25% |
+| Rafid Murtaza | 1251420053 | 25% |
+| Tubagus Dzaky Dharmawan | 1251420024 | 25% |
+| Zahran Muhammad Inayaturrahman | 1251420113 | 25% |
