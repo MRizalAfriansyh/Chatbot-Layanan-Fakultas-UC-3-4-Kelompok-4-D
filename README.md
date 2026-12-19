@@ -219,3 +219,65 @@ Isi kolom kontribusi sesuai pekerjaan yang benar-benar dilakukan masing-masing a
 | Rafid Murtaza | 1251420053 | 25% |
 | Tubagus Dzaky Dharmawan | 1251420024 | 25% |
 | Zahran Muhammad Inayaturrahman | 1251420113 | 25% |
+
+
+
+## Pengembangan Lanjutan (Versi 2): Tampilan Baru dan Fitur Tambahan
+
+Pada tahap ini chatbot disempurnakan tanpa mengubah alur inti UC-03 dan UC-04. Seluruh kode tetap camelCase, modular, dan query tetap berparameter.
+
+### Tampilan baru
+
+![Beranda](docs/ui-beranda.png)
+![Percakapan](docs/ui-percakapan.png)
+
+- Tata letak dua kolom: panel topik layanan di kiri, percakapan di kanan. Di ponsel panel topik menjadi menu geser.
+- Mode terang dan gelap (mengikuti pengaturan perangkat, bisa diganti manual, tersimpan di peramban).
+- Layar sambutan dengan kartu topik, animasi mengetik, jam kirim, dan kartu dokumen yang bisa diklik.
+- Kolom pesan yang membesar otomatis, penghitung karakter, Enter untuk kirim, Shift+Enter untuk baris baru.
+- Aksesibel: label ARIA, fokus terlihat jelas, mendukung pengaturan "kurangi animasi".
+- Seluruh teks dari server dirender memakai textContent sehingga aman dari XSS.
+
+### Fitur tambahan
+
+| No | Fitur | Penjelasan | Berkas utama |
+|----|-------|------------|--------------|
+| 1 | Data FAQ diperluas | 10 topik: KRS, surat keterangan, MBKM, jadwal, cuti, UKT, beasiswa, skripsi, wisuda, kontak TU | src/database.js |
+| 2 | Sapaan dan terima kasih | "Halo", "terima kasih", "sampai jumpa" dijawab ramah, bukan fallback | src/smalltalk/smallTalkDetector.js |
+| 3 | Toleransi salah ketik | "jadwl kulia" tetap dipahami (jarak edit Levenshtein) | src/extraction/typoCorrector.js |
+| 4 | Saran pertanyaan | Setelah jawaban muncul pertanyaan terkait; saat fallback muncul pertanyaan yang mirip | src/services/chatService.js |
+| 5 | Menu topik | Daftar topik dan pertanyaan di panel kiri, sekali klik langsung bertanya | src/services/menuService.js |
+| 6 | Riwayat percakapan | Chat tetap ada setelah halaman dimuat ulang (token sesi di peramban) | src/services/historyService.js |
+| 7 | Umpan balik jawaban | Tombol jempol atas dan bawah per jawaban, disimpan di tabel umpan_balik | src/services/feedbackService.js |
+| 8 | Statistik layanan | Jumlah pertanyaan, persentase terjawab, jawaban membantu, pertanyaan populer, dan pertanyaan belum terjawab untuk ditinjau admin | src/services/statsService.js |
+| 9 | Pembatas laju | Maksimal 30 pesan per menit per alamat IP (HTTP 429) | src/rateLimiter.js |
+| 10 | Penyimpanan permanen opsional | `DB_FILE=chatbot.db npm start` menyimpan data ke berkas | src/database.js |
+| 11 | Kunci admin opsional | `ADMIN_KEY=rahasia npm start` mengunci panel statistik | src/server.js |
+| 12 | Salin jawaban, simpan percakapan (.txt), percakapan baru | Tombol di antarmuka | public/index.html |
+
+### Endpoint API
+
+| Metode | Alamat | Fungsi |
+|--------|--------|--------|
+| POST | /api/chat | Kirim pesan, menerima jawaban, dokumen, id pesan, dan saran |
+| GET | /api/menu | Topik dan pertanyaan untuk menu |
+| GET | /api/history?sessionToken=... | Riwayat satu sesi |
+| POST | /api/feedback | Kirim penilaian jempol atas atau bawah |
+| GET | /api/stats | Statistik layanan (header x-admin-key bila ADMIN_KEY diisi) |
+| GET | /api/health | Pemeriksaan server |
+
+### Pengujian tambahan
+
+Jalankan `npm test`. Total ada 25 pengujian otomatis (TC-01 sampai TC-25). Tambahan pada versi 2:
+
+- [x] TC-13 sapaan, terima kasih, perpisahan tidak masuk fallback
+- [x] TC-14 sapaan yang disertai pertanyaan tetap dijawab sebagai pertanyaan
+- [x] TC-15 dan TC-16 salah ketik diperbaiki, kata yang tidak mirip tidak dipaksa
+- [x] TC-17 dan TC-18 saran pertanyaan dan menu topik
+- [x] TC-19 riwayat per sesi terpisah dan memuat dokumen aktif
+- [x] TC-20 dan TC-21 umpan balik valid tersimpan, tidak valid (rating, id, SQL injection, sesi lain) ditolak
+- [x] TC-22 dan TC-23 statistik benar, data kosong tidak membagi nol
+- [x] TC-24 pembatas laju menolak lalu pulih
+- [x] TC-25 database berkas tidak diisi ulang saat dibuka kembali
+
+Catatan perancangan: tabel `umpan_balik` dan jenis respons `sapaan` adalah tambahan terhadap ERD awal.

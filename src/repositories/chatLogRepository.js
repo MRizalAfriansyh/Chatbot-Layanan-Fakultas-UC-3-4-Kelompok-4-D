@@ -25,16 +25,33 @@ function saveFallbackLog(db, userMessageId, keywords) {
 }
 
 // Menyimpan pesan pengguna, balasan bot, dan (bila gagal) log fallback dalam satu transaksi.
+// Mengembalikan id pesan balasan bot (dipakai untuk umpan balik).
 export function recordExchange(db, { sessionId, userText, keywords, result }) {
   const storedType = storedResponseTypes[result.type];
   db.exec('BEGIN');
   try {
     const userMessageId = saveMessage(db, { sessionId, faqId: result.faqId, sender: 'user', content: userText, responseType: storedType });
-    saveMessage(db, { sessionId, faqId: result.faqId, sender: 'bot', content: result.reply, responseType: storedType });
+    const botMessageId = saveMessage(db, { sessionId, faqId: result.faqId, sender: 'bot', content: result.reply, responseType: storedType });
     if (result.type === responseTypes.fallback) saveFallbackLog(db, userMessageId, keywords);
     db.exec('COMMIT');
+    return botMessageId;
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+export function findSessionIdByToken(db, sessionToken) {
+  const row = db.prepare('SELECT id FROM sesi_chat WHERE session_token = ?').get(sessionToken);
+  return row ? row.id : null;
+}
+
+// Riwayat pesan satu sesi (terlama ke terbaru), lengkap dengan dokumen aktif dan umpan balik.
+export function findMessagesBySessionId(db, sessionId, limit) {
+  const rows = db.prepare(
+    `SELECT p.id, p.faq_id AS faqId, p.pengirim AS sender, p.isi AS text, p.jenis_respons AS storedType, p.waktu AS time, u.rating AS rating
+     FROM pesan_chat p LEFT JOIN umpan_balik u ON u.pesan_id = p.id
+     WHERE p.sesi_id = ? ORDER BY p.id DESC LIMIT ?`,
+  ).all(sessionId, limit);
+  return rows.reverse();
 }

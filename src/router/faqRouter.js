@@ -22,3 +22,13 @@ export function findBestFaq(db, userKeywords) {
   }
   return best && best.score >= matchThreshold ? best : null;
 }
+
+// FAQ yang sebagian kata kuncinya cocok (skor di atas 0), diurutkan dari yang paling mirip.
+export function findSimilarFaqs(db, userKeywords, limit) {
+  return findActiveFaqs(db)
+    .map((faq) => ({ faq, score: calculateScore(userKeywords, findKeywordWeightsByFaqId(db, faq.id)) }))
+    .filter((item) => item.score > 0)
+    .sort((first, second) => second.score - first.score)
+    .slice(0, limit)
+    .map(({ faq }) => ({ faqId: faq.id, text: faq.pertanyaan }));
+}

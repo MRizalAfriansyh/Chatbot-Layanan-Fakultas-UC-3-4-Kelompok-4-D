@@ -1,4 +1,4 @@
-import { maxMessageLength } from '../config.js';
+import { maxMessageLength, ratingValues } from '../config.js';
 import { ValidationError } from '../errors.js';
 
 // Memastikan pesan pengguna sesuai aturan bisnis (FR-04). Mengembalikan teks yang sudah di-trim.
@@ -21,4 +21,19 @@ export function validateSessionToken(rawToken) {
     throw new ValidationError('Token sesi tidak valid.');
   }
   return rawToken.trim();
+}
+
+export function validateMessageId(rawId) {
+  const messageId = Number(rawId);
+  if (!Number.isInteger(messageId) || messageId <= 0) {
+    throw new ValidationError('ID pesan tidak valid.');
+  }
+  return messageId;
+}
+
+export function validateRating(rawRating) {
+  if (!ratingValues.includes(rawRating)) {
+    throw new ValidationError('Penilaian harus "up" atau "down".');
+  }
+  return rawRating;
 }

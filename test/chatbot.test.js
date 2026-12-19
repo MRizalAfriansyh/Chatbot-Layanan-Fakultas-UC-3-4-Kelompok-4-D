@@ -66,19 +66,21 @@ test('TC-09 edge: karakter khusus saja menghasilkan fallback tanpa error', () =>
 
 test('TC-10 edge: SQL injection tidak merusak data dan tersimpan sebagai teks biasa', () => {
   const db = createDatabase();
+  const faqCountBefore = countRows(db, 'faq');
   const payload = "'); DROP TABLE faq; --";
   const result = processMessage(db, payload, token);
   assert.equal(result.type, 'fallback');
-  assert.equal(countRows(db, 'faq'), 4);
+  assert.equal(countRows(db, 'faq'), faqCountBefore);
   const saved = db.prepare("SELECT isi FROM pesan_chat WHERE pengirim = 'user'").get();
   assert.equal(saved.isi, payload);
 });
 
 test('TC-11 edge: injection klasik OR 1=1 tidak mengubah hasil pencarian', () => {
   const db = createDatabase();
+  const faqCountBefore = countRows(db, 'faq');
   const result = processMessage(db, "' OR '1'='1", token);
   assert.equal(result.type, 'fallback');
-  assert.equal(countRows(db, 'faq'), 4);
+  assert.equal(countRows(db, 'faq'), faqCountBefore);
 });
 
 test('TC-12 pencatatan: pertanyaan gagal masuk log_fallback, pertanyaan berhasil tidak', () => {
