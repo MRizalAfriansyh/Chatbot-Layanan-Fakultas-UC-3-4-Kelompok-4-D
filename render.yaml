@@ -1,0 +1,16 @@
+# Blueprint Render: deploy otomatis dari repo GitHub (paket gratis).
+services:
+  - type: web
+    name: chatbot-layanan-fakultas
+    runtime: node
+    plan: free
+    buildCommand: echo "tidak ada dependensi untuk dipasang"
+    startCommand: node --no-warnings src/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ADMIN_KEY
+        generateValue: true

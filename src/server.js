@@ -8,6 +8,7 @@ import { submitFeedback } from './services/feedbackService.js';
 import { getMenu } from './services/menuService.js';
 import { getStats } from './services/statsService.js';
 import { createRateLimiter } from './rateLimiter.js';
+import { getClientIp } from './clientIp.js';
 import { rateLimit } from './config.js';
 import { ValidationError, RateLimitError } from './errors.js';
 
@@ -56,7 +57,7 @@ function sendError(response, error) {
 }
 
 function assertRateLimit(request) {
-  if (!isRequestAllowed(request.socket.remoteAddress)) {
+  if (!isRequestAllowed(getClientIp(request))) {
     throw new RateLimitError('Terlalu banyak pesan. Tunggu sebentar lalu coba lagi.');
   }
 }
@@ -114,4 +115,4 @@ const server = http.createServer((request, response) => {
   return sendJson(response, 404, { error: 'Tidak ditemukan.' });
 });
 
-server.listen(port, () => console.log(`Chatbot berjalan di http://localhost:${port}`));
+server.listen(port, '0.0.0.0', () => console.log(`Chatbot berjalan di http://localhost:${port}`));

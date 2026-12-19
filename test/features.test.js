@@ -146,3 +146,17 @@ test('TC-25 database berkas tidak diisi ulang saat dibuka kembali dan riwayat te
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+// ---------- Deployment ----------
+import { getClientIp } from '../src/clientIp.js';
+
+test('TC-26 alamat klien: di balik proxy memakai X-Forwarded-For pertama, tanpa proxy memakai alamat soket', () => {
+  const request = { headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' }, socket: { remoteAddress: '10.0.0.2' } };
+  assert.equal(getClientIp(request, true), '203.0.113.7');
+  assert.equal(getClientIp(request, false), '10.0.0.2'); // header dipalsukan tidak dipercaya
+});
+
+test('TC-27 alamat klien: header kosong atau soket tidak ada tidak menyebabkan error', () => {
+  assert.equal(getClientIp({ headers: {}, socket: { remoteAddress: '1.2.3.4' } }, true), '1.2.3.4');
+  assert.equal(getClientIp({ headers: { 'x-forwarded-for': '' }, socket: {} }, true), 'unknown');
+});
