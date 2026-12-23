@@ -19,6 +19,8 @@ export const storedResponseTypes = Object.freeze({
 export const replyMessages = Object.freeze({
   fallback: 'Maaf, saya belum memahami pertanyaan Anda. Silakan pilih menu atau hubungi staf TU melalui WhatsApp.',
   refuseSiakad: 'Chatbot tidak dapat mengubah data akademik. Silakan lakukan langsung melalui SIAKAD.',
+  offTopic: 'Maaf, saya hanya melayani pertanyaan seputar layanan akademik fakultas seperti KRS, UKT, cuti, skripsi, beasiswa, dan wisuda. Silakan ajukan pertanyaan di bidang itu.',
+  generalDisclaimer: 'Catatan: ini jawaban umum dari AI, bukan informasi resmi fakultas. Untuk kepastian, hubungi staf TU fakultas.',
 });
 
 export const suggestionLimit = 3;

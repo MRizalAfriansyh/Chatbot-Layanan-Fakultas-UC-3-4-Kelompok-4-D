@@ -2,7 +2,8 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './database.js';
-import { processMessage } from './services/chatService.js';
+import { processMessageWithLlm } from './services/chatService.js';
+import { createLlmClientFromEnv } from './services/llmService.js';
 import { getHistory } from './services/historyService.js';
 import { submitFeedback } from './services/feedbackService.js';
 import { getMenu } from './services/menuService.js';
@@ -70,12 +71,15 @@ function assertAdmin(request) {
   }
 }
 
+const llmClient = createLlmClientFromEnv();
+if (process.env.LLM_DEBUG === 'true') console.log(`[LLM] ${llmClient ? `aktif, model ${llmClient.model}` : 'nonaktif (LLM_API_KEY kosong)'}`);
+
 // Setiap handler mengembalikan objek JSON; kesalahan ditangani satu tempat (sendError).
 const apiRoutes = {
   'POST /api/chat': async (request) => {
     assertRateLimit(request);
     const { message, sessionToken } = await readJsonBody(request);
-    return processMessage(db, message, sessionToken);
+    return processMessageWithLlm(db, message, sessionToken, llmClient);
   },
   'POST /api/feedback': async (request) => {
     const { messageId, rating, sessionToken } = await readJsonBody(request);
@@ -87,7 +91,7 @@ const apiRoutes = {
     assertAdmin(request);
     return getStats(db);
   },
-  'GET /api/health': async () => ({ status: 'ok' }),
+  'GET /api/health': async () => ({ status: 'ok', environment: process.env.APP_ENV || 'production', llm: Boolean(llmClient) }),
 };
 
 async function handleApi(request, response, handler, url) {
@@ -105,7 +109,7 @@ async function handleWidgetRequest(response) {
   response.end(page);
 }
 
-const server = http.createServer((request, response) => {
+export function handleRequest(request, response) {
   const url = new URL(request.url, 'http://localhost');
   const handler = apiRoutes[`${request.method} ${url.pathname}`];
   if (handler) return handleApi(request, response, handler, url);
@@ -113,6 +117,10 @@ const server = http.createServer((request, response) => {
     return handleWidgetRequest(response).catch(() => sendJson(response, 500, { error: 'Widget tidak tersedia.' }));
   }
   return sendJson(response, 404, { error: 'Tidak ditemukan.' });
-});
+}
 
-server.listen(port, '0.0.0.0', () => console.log(`Chatbot berjalan di http://localhost:${port}`));
+// Di Vercel, fungsi serverless (api/index.js) memanggil handleRequest sendiri, jadi server tidak perlu listen.
+if (!process.env.VERCEL) {
+  const server = http.createServer(handleRequest);
+  server.listen(port, '0.0.0.0', () => console.log(`Chatbot berjalan di http://localhost:${port}`));
+}
