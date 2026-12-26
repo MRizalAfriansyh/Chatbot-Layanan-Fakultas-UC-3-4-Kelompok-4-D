@@ -37,3 +37,9 @@ Cara manual (bila Blueprint tidak dipakai): **New + > Web Service**, pilih repo,
 ## Alternatif hosting
 
 Railway, Koyeb, Fly.io, atau VPS apa pun dapat dipakai. Untuk layanan berbasis Docker, gunakan `Dockerfile` pada repo ini. Untuk VPS biasa: pasang Node.js 22, jalankan `git clone`, lalu `PORT=3000 TRUST_PROXY=true ADMIN_KEY=... node --no-warnings src/server.js` (disarankan dengan `pm2` atau `systemd` agar hidup kembali setelah restart).
+
+## Catatan versi RAG (knowledge base dokumen)
+
+- Jalankan `npm install` pada server (dependensi `unpdf` untuk PDF). Tanpa itu aplikasi tetap berjalan, tetapi PDF berstatus Failed dengan pesan jelas; DOCX, TXT, dan MD tetap berfungsi.
+- Basis data berkas default `data/chatbot.db` (dokumen unggahan, indeks, riwayat). Pada hosting dengan disk sementara, arahkan `DB_FILE` ke folder permanen atau terima bahwa unggahan hilang saat server dibuat ulang; SK Rektor di folder `knowledge/` dimasukkan ulang otomatis.
+- Atur `ADMIN_KEY` agar pengelolaan dokumen aktif (tanpa kunci, endpoint admin menjawab 403). `STAFF_KEY` opsional.

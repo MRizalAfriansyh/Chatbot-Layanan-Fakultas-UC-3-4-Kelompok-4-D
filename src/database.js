@@ -43,6 +43,40 @@ CREATE TABLE IF NOT EXISTS log_fallback (
   sudah_ditinjau INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS kb_dokumen (
+  id INTEGER PRIMARY KEY,
+  judul TEXT NOT NULL,
+  nama_berkas TEXT NOT NULL,
+  tipe TEXT NOT NULL,
+  ukuran INTEGER NOT NULL,
+  hash TEXT NOT NULL,
+  akses TEXT NOT NULL DEFAULT 'publik' CHECK (akses IN ('publik', 'staf', 'admin')),
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Processing', 'Indexed', 'Failed')),
+  mode_indeks TEXT,
+  jumlah_halaman INTEGER,
+  jumlah_chunk INTEGER NOT NULL DEFAULT 0,
+  galat TEXT,
+  catatan TEXT,
+  sumber_seed TEXT UNIQUE,
+  versi INTEGER NOT NULL DEFAULT 1,
+  dibuat_at TEXT NOT NULL,
+  diperbarui_at TEXT NOT NULL,
+  diindeks_at TEXT,
+  berkas BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kb_chunk (
+  id INTEGER PRIMARY KEY,
+  dokumen_id INTEGER NOT NULL REFERENCES kb_dokumen(id) ON DELETE CASCADE,
+  urutan INTEGER NOT NULL,
+  halaman INTEGER,
+  halaman_akhir INTEGER,
+  bagian TEXT,
+  teks TEXT NOT NULL,
+  tokens TEXT NOT NULL,
+  embedding BLOB
+);
+CREATE INDEX IF NOT EXISTS idx_kb_chunk_dokumen ON kb_chunk(dokumen_id);
+CREATE TABLE IF NOT EXISTS kb_meta (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS umpan_balik (
   id INTEGER PRIMARY KEY,
   pesan_id INTEGER NOT NULL UNIQUE REFERENCES pesan_chat(id),
@@ -51,31 +85,20 @@ CREATE TABLE IF NOT EXISTS umpan_balik (
 );
 `;
 
-const seedKategori = ['KRS', 'Surat Keterangan', 'MBKM', 'Jadwal Kuliah', 'Cuti Akademik', 'Pembayaran UKT', 'Beasiswa', 'Skripsi', 'Wisuda', 'Kontak Layanan'];
+// Menu topik: hanya pertanyaan contoh. Jawaban TIDAK disimpan di sini; jawaban selalu diambil dari dokumen pada knowledge base.
+const seedKategori = ['KRS', 'Heregistrasi', 'MBKM', 'Beban Studi', 'Cuti Akademik', 'Status Mahasiswa', 'Penilaian dan IPK', 'Tugas Akhir', 'Yudisium', 'Wisuda'];
 
-// [kategoriId, pertanyaan, jawaban, [[kata, bobot], ...]]
-const seedFaq = [
-  [1, 'Bagaimana cara mengisi KRS?', 'Pengisian KRS dilakukan melalui SIAKAD pada masa KRS sesuai kalender akademik. Login, pilih mata kuliah, lalu simpan dan minta persetujuan dosen PA.', [['krs', 3], ['isi', 1], ['mengisi', 1], ['pengisian', 1]]],
-  [2, 'Bagaimana cara meminta surat keterangan aktif kuliah?', 'Isi formulir surat keterangan aktif kuliah lalu serahkan ke TU fakultas. Surat diproses maksimal 3 hari kerja.', [['surat', 3], ['keterangan', 2], ['aktif', 1], ['formulir', 1]]],
-  [3, 'Apa itu MBKM dan bagaimana pedomannya?', 'MBKM (Merdeka Belajar Kampus Merdeka) memungkinkan mahasiswa belajar di luar prodi. Ketentuan lengkap ada pada pedoman MBKM.', [['mbkm', 4], ['pedoman', 2], ['magang', 1], ['merdeka', 1]]],
-  [4, 'Di mana melihat jadwal kuliah?', 'Jadwal kuliah semester berjalan dapat dilihat di SIAKAD pada menu Jadwal Kuliah.', [['jadwal', 3], ['kuliah', 2], ['semester', 1]]],
-  [5, 'Bagaimana prosedur pengajuan cuti akademik?', 'Cuti akademik diajukan sebelum masa perkuliahan dimulai. Isi formulir cuti, minta persetujuan dosen PA dan ketua prodi, lalu serahkan ke TU fakultas. Semester cuti tidak dihitung dalam masa studi.', [['cuti', 4], ['akademik', 2], ['pengajuan', 1], ['prosedur', 1]]],
-  [6, 'Bagaimana cara membayar UKT?', 'Pembayaran UKT dilakukan melalui bank yang ditunjuk universitas sesuai nominal pada tagihan di SIAKAD. Simpan bukti bayar. Jika ada kendala, hubungi bagian keuangan fakultas.', [['ukt', 7], ['bayar', 2], ['membayar', 2], ['pembayaran', 2], ['tagihan', 1]]],
-  [7, 'Apa saja beasiswa yang tersedia dan bagaimana mendaftarnya?', 'Informasi beasiswa (KIP Kuliah, beasiswa prestasi, dan beasiswa lain) diumumkan melalui bagian kemahasiswaan. Siapkan transkrip, surat aktif kuliah, dan berkas persyaratan sesuai pengumuman.', [['beasiswa', 5], ['kip', 2], ['mendaftar', 1], ['daftar', 1], ['tersedia', 1]]],
-  [8, 'Bagaimana alur pengajuan skripsi?', 'Alur skripsi: pengajuan judul ke prodi, penetapan dosen pembimbing, bimbingan, seminar proposal, sidang akhir. Persyaratan dan jadwal mengikuti panduan skripsi fakultas.', [['skripsi', 6], ['tugas', 1], ['akhir', 1], ['judul', 1], ['pembimbing', 1], ['sidang', 2]]],
-  [9, 'Bagaimana cara mendaftar wisuda?', 'Pendaftaran wisuda dilakukan setelah dinyatakan lulus. Lengkapi berkas (ijazah sementara, bukti bebas pustaka, foto) dan daftar sesuai jadwal yang diumumkan fakultas.', [['wisuda', 4], ['yudisium', 2], ['lulus', 1], ['ijazah', 1]]],
-  [10, 'Jam layanan dan kontak TU fakultas?', 'TU fakultas melayani Senin sampai Jumat pukul 08.00 sampai 15.00 WIB (istirahat 12.00 sampai 13.00). Hubungi staf TU melalui WhatsApp resmi fakultas pada jam layanan.', [['kontak', 4], ['jam', 2], ['layanan', 2], ['tu', 2], ['whatsapp', 2]]],
-];
-
-// [kategoriId, faqId, judul, jenis, url, statusAktif]
-const seedDokumen = [
-  [2, 2, 'Formulir Surat Keterangan Aktif Kuliah', 'formulir', 'https://example.ac.id/dokumen/form-surat-keterangan.pdf', 1],
-  [3, 3, 'Pedoman MBKM', 'pdf', 'https://example.ac.id/dokumen/pedoman-mbkm.pdf', 1],
-  [5, 5, 'Formulir Pengajuan Cuti Akademik', 'formulir', 'https://example.ac.id/dokumen/form-cuti-akademik.pdf', 1],
-  [7, 7, 'Panduan Beasiswa', 'pdf', 'https://example.ac.id/dokumen/panduan-beasiswa.pdf', 1],
-  [8, 8, 'Panduan Penulisan Skripsi', 'pdf', 'https://example.ac.id/dokumen/panduan-skripsi.pdf', 1],
-  [9, 9, 'Persyaratan dan Formulir Wisuda', 'formulir', 'https://example.ac.id/dokumen/persyaratan-wisuda.pdf', 1],
-  [1, 1, 'Panduan KRS Lama (tidak berlaku)', 'pdf', 'https://example.ac.id/dokumen/panduan-krs-lama.pdf', 0],
+const seedMenuQuestions = [
+  'Apa itu KRS dan bagaimana ketentuannya?',
+  'Bagaimana ketentuan heregistrasi mahasiswa?',
+  'Apa itu MBKM menurut pedoman akademik?',
+  'Berapa beban belajar minimal dan masa studi maksimal program sarjana?',
+  'Bagaimana prosedur pengajuan cuti akademik?',
+  'Apa saja status mahasiswa dan ketentuan putus studi?',
+  'Bagaimana sistem penilaian dan perhitungan IPK?',
+  'Bagaimana syarat dan alur sidang tugas akhir?',
+  'Apa syarat mendaftar yudisium?',
+  'Bagaimana tata cara pendaftaran wisuda?',
 ];
 
 const seedStopWords = ['apa', 'itu', 'yang', 'bagaimana', 'cara', 'dan', 'di', 'ke', 'dari', 'untuk', 'saya', 'aku', 'tolong', 'minta', 'mau', 'ingin', 'bisa', 'apakah', 'ada', 'dong', 'ini', 'dengan', 'atau', 'pada', 'adalah', 'kapan', 'mana', 'mohon', 'boleh', 'melihat'];
@@ -87,6 +110,7 @@ export function createDatabase(filePath = ':memory:') {
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(schemaSql);
   if (isDatabaseEmpty(db)) seedDatabase(db);
+  migrateDatabase(db);
   return db;
 }
 
@@ -94,28 +118,32 @@ function isDatabaseEmpty(db) {
   return db.prepare('SELECT COUNT(*) AS total FROM kategori_layanan').get().total === 0;
 }
 
+const menuVersion = '2';
+
 function seedDatabase(db) {
   const insertKategori = db.prepare('INSERT INTO kategori_layanan (nama_kategori) VALUES (?)');
   seedKategori.forEach((nama) => insertKategori.run(nama));
-
-  const insertFaq = db.prepare('INSERT INTO faq (kategori_id, pertanyaan, jawaban) VALUES (?, ?, ?)');
-  const insertKataKunci = db.prepare("INSERT OR IGNORE INTO kata_kunci (kata, jenis) VALUES (?, 'umum')");
-  const findKataKunci = db.prepare('SELECT id FROM kata_kunci WHERE kata = ?');
-  const insertRelasi = db.prepare('INSERT INTO faq_kata_kunci (faq_id, kata_kunci_id, bobot) VALUES (?, ?, ?)');
-  seedFaq.forEach(([kategoriId, pertanyaan, jawaban, keywords]) => {
-    const faqId = Number(insertFaq.run(kategoriId, pertanyaan, jawaban).lastInsertRowid);
-    keywords.forEach(([kata, bobot]) => {
-      insertKataKunci.run(kata);
-      insertRelasi.run(faqId, findKataKunci.get(kata).id, bobot);
-    });
-  });
+  const insertFaq = db.prepare("INSERT INTO faq (kategori_id, pertanyaan, jawaban) VALUES (?, ?, '')");
+  seedMenuQuestions.forEach((pertanyaan, index) => insertFaq.run(index + 1, pertanyaan));
 
   const insertOperasi = db.prepare("INSERT OR IGNORE INTO kata_kunci (kata, jenis) VALUES (?, 'operasi_siakad')");
   seedSiakadOperations.forEach((kata) => insertOperasi.run(kata));
-
   const insertStopWord = db.prepare('INSERT INTO stop_word (kata) VALUES (?)');
   seedStopWords.forEach((kata) => insertStopWord.run(kata));
+}
 
-  const insertDokumen = db.prepare('INSERT INTO dokumen (kategori_id, faq_id, judul, jenis, url, status_aktif) VALUES (?, ?, ?, ?, ?, ?)');
-  seedDokumen.forEach((row) => insertDokumen.run(...row));
+// Basis data lama (versi FAQ statis) dimigrasikan di tempat: jawaban tertanam dan dokumen dummy dihapus, id menu dipertahankan.
+function migrateDatabase(db) {
+  const columns = db.prepare('PRAGMA table_info(pesan_chat)').all().map((column) => column.name);
+  if (!columns.includes('sumber_json')) db.exec('ALTER TABLE pesan_chat ADD COLUMN sumber_json TEXT');
+  const current = db.prepare("SELECT nilai FROM kb_meta WHERE kunci = 'menu_version'").get();
+  if (current?.nilai === menuVersion) return;
+  const updateKategori = db.prepare('UPDATE kategori_layanan SET nama_kategori = ? WHERE id = ?');
+  seedKategori.forEach((nama, index) => updateKategori.run(nama, index + 1));
+  const updateFaq = db.prepare("UPDATE faq SET pertanyaan = ?, jawaban = '', kategori_id = ?, status_aktif = 1 WHERE id = ?");
+  seedMenuQuestions.forEach((pertanyaan, index) => updateFaq.run(pertanyaan, index + 1, index + 1));
+  db.exec('DELETE FROM dokumen');
+  db.exec('DELETE FROM faq_kata_kunci');
+  db.exec("DELETE FROM kata_kunci WHERE jenis <> 'operasi_siakad'");
+  db.prepare("INSERT INTO kb_meta (kunci, nilai) VALUES ('menu_version', ?) ON CONFLICT(kunci) DO UPDATE SET nilai = excluded.nilai").run(menuVersion);
 }

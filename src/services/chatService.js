@@ -1,97 +1,67 @@
-// Pengatur alur UC-03 dan UC-04 sesuai AD-01 dan SD-02.
-import { responseTypes, replyMessages, suggestionLimit } from '../config.js';
-import { llmSources } from './llmService.js';
+// Pengatur alur tanya jawab. Sapaan dan penolakan operasi SIAKAD diputuskan oleh aturan; seluruh pertanyaan substantif
+// dijawab lewat RAG dari dokumen knowledge base (tidak ada jawaban yang ditulis tetap di kode atau basis data).
+import { responseTypes, replyMessages, suggestionLimit, rag } from '../config.js';
 import { validateUserMessage, validateSessionToken } from '../validation/messageValidator.js';
 import { extractKeywords, extractTokens } from '../extraction/keywordExtractor.js';
 import { detectSmallTalkReply } from '../smalltalk/smallTalkDetector.js';
-import { findStopWords, findSiakadOperationWords, findAllKeywordWords, findPopularFaqs, findRelatedFaqs, findActiveFaqs } from '../repositories/faqRepository.js';
-import { findActiveDocumentsByFaqId } from '../repositories/documentRepository.js';
-import { findOrCreateSessionId, recordExchange } from '../repositories/chatLogRepository.js';
-import { findBestFaq, findSimilarFaqs } from '../router/faqRouter.js';
+import { findStopWords, findSiakadOperationWords, findAllKeywordWords, findActiveFaqs } from '../repositories/faqRepository.js';
+import { findOrCreateSessionId, recordExchange, findRecentExchanges } from '../repositories/chatLogRepository.js';
+import { answerFromDocuments } from '../knowledge/ragService.js';
+import { tokenizeForIndex } from '../knowledge/tokenizer.js';
 
-function buildFallbackResult() {
-  return { type: responseTypes.fallback, reply: replyMessages.fallback, documents: [] };
+// Kata tanya/informasional: pertanyaan "bagaimana cara mengganti pembimbing" dijawab dari dokumen, bukan ditolak.
+const informationalWords = new Set(['bagaimana', 'cara', 'syarat', 'persyaratan', 'prosedur', 'ketentuan', 'aturan', 'mengapa', 'kenapa', 'kapan', 'apakah', 'berapa', 'siapa', 'mana', 'apa', 'bolehkah', 'bisakah', 'boleh', 'bisa', 'prosedurnya', 'gimana']);
+
+function containsSiakadOperation(db, keywords, tokens) {
+  const operationWords = new Set(findSiakadOperationWords(db));
+  if (!keywords.some((keyword) => operationWords.has(keyword))) return false;
+  return !tokens.some((token) => informationalWords.has(token));
 }
 
-function buildRefuseSiakadResult() {
-  return { type: responseTypes.refuseSiakad, reply: replyMessages.refuseSiakad, documents: [] };
+// Saran: pertanyaan contoh menu yang tidak mirip dengan pertanyaan yang baru diajukan.
+function buildSuggestions(db, userText) {
+  const asked = new Set(tokenizeForIndex(userText));
+  return findActiveFaqs(db)
+    .filter((faq) => {
+      const tokens = tokenizeForIndex(faq.pertanyaan);
+      const overlap = tokens.filter((token) => asked.has(token)).length;
+      return tokens.length === 0 || overlap / tokens.length < 0.5;
+    })
+    .slice(0, suggestionLimit)
+    .map((faq) => ({ faqId: faq.id, text: faq.pertanyaan }));
 }
 
-function buildAnswerResult(db, best) {
+function toDocumentCards(sources) {
+  const seen = new Set();
+  return sources.filter((source) => (seen.has(source.documentId) ? false : seen.add(source.documentId) || true)).map((source) => ({
+    id: source.documentId, title: source.title, type: source.type, url: `/api/documents/${source.documentId}/file`, detail: source.detail, page: source.page,
+  }));
+}
+
+async function decide({ db, userText, sessionId, keywords, tokens, knowledgeBase, llm, role }) {
+  const smallTalkReply = detectSmallTalkReply(tokens);
+  if (smallTalkReply) return { type: responseTypes.smallTalk, reply: smallTalkReply, documents: [], sources: [] };
+  if (keywords.length === 0) return { type: responseTypes.fallback, reply: replyMessages.fallback, documents: [], sources: [] };
+  if (containsSiakadOperation(db, keywords, tokens)) return { type: responseTypes.refuseSiakad, reply: replyMessages.refuseSiakad, documents: [], sources: [] };
+  const history = sessionId ? findRecentExchanges(db, sessionId, rag.historyExchanges) : [];
+  const outcome = await answerFromDocuments({ question: userText, history, knowledgeBase, llm, role });
+  if (!outcome.found) return { type: responseTypes.fallback, reply: outcome.reply, documents: [], sources: [], generation: outcome.generation, retrievalMode: outcome.retrievalMode };
   return {
-    type: responseTypes.answer,
-    reply: best.faq.jawaban,
-    faqId: best.faq.id,
-    score: best.score,
-    documents: findActiveDocumentsByFaqId(db, best.faq.id),
+    type: responseTypes.answer, reply: outcome.reply, sources: outcome.sources, documents: toDocumentCards(outcome.sources),
+    generation: outcome.generation, retrievalMode: outcome.retrievalMode,
   };
 }
 
-function containsSiakadOperation(db, keywords) {
-  const operationWords = new Set(findSiakadOperationWords(db));
-  return keywords.some((keyword) => operationWords.has(keyword));
-}
-
-function buildSmallTalkResult(reply) {
-  return { type: responseTypes.smallTalk, reply, documents: [] };
-}
-
-function decideResult(db, tokens, keywords) {
-  const smallTalkReply = detectSmallTalkReply(tokens);
-  if (smallTalkReply) return buildSmallTalkResult(smallTalkReply);
-  if (keywords.length === 0) return buildFallbackResult();
-  if (containsSiakadOperation(db, keywords)) return buildRefuseSiakadResult();
-  const best = findBestFaq(db, keywords);
-  return best ? buildAnswerResult(db, best) : buildFallbackResult();
-}
-
-// Saran pertanyaan lanjutan: terkait jawaban, atau yang mirip dengan pertanyaan, atau yang populer.
-function buildSuggestions(db, result, keywords) {
-  if (result.type === responseTypes.answer && result.faqId) return findRelatedFaqs(db, result.faqId, suggestionLimit);
-  const similar = findSimilarFaqs(db, keywords, suggestionLimit);
-  return similar.length > 0 ? similar : findPopularFaqs(db, suggestionLimit);
-}
-
-function analyseMessage(db, rawMessage, rawSessionToken) {
+// context: { knowledgeBase, llm, role }
+export async function processMessage(db, rawMessage, rawSessionToken, { knowledgeBase, llm = null, role = 'publik' } = {}) {
   const userText = validateUserMessage(rawMessage);
   const sessionToken = validateSessionToken(rawSessionToken);
   const tokens = extractTokens(userText);
   const keywords = extractKeywords(userText, findStopWords(db), findAllKeywordWords(db));
-  return { userText, sessionToken, keywords, result: decideResult(db, tokens, keywords) };
-}
-
-function finishMessage(db, { userText, sessionToken, keywords, result }) {
   const sessionId = findOrCreateSessionId(db, sessionToken);
+  const result = await decide({ db, userText, sessionId, keywords, tokens, knowledgeBase, llm, role });
   const messageId = recordExchange(db, { sessionId, userText, keywords, result });
-  return { ...result, messageId, suggestions: buildSuggestions(db, result, keywords) };
+  return { ...result, messageId, suggestions: buildSuggestions(db, userText) };
 }
 
-// Versi tanpa LLM: jawaban langsung dari FAQ.
-export function processMessage(db, rawMessage, rawSessionToken) {
-  return finishMessage(db, analyseMessage(db, rawMessage, rawSessionToken));
-}
-
-// Versi dengan LLM: FAQ terbaik (atau seluruh FAQ bila tidak ada yang cocok) menjadi sumber jawaban LLM.
-// Sapaan dan penolakan operasi SIAKAD tetap diputuskan oleh aturan, bukan oleh LLM.
-async function applyLlm(db, userText, result, llm) {
-  const eligible = result.type === responseTypes.answer || result.type === responseTypes.fallback;
-  if (!eligible) return result;
-  const faqs = result.type === responseTypes.answer
-    ? findActiveFaqs(db).filter((faq) => faq.id === result.faqId)
-    : findActiveFaqs(db);
-  const output = await llm.answer(userText, faqs);
-  if (!output) return result;
-  if (output.source === llmSources.offTopic) {
-    return { type: responseTypes.fallback, reply: replyMessages.offTopic, documents: [], source: 'llm-luar-topik' };
-  }
-  if (output.source === llmSources.general) {
-    return { type: responseTypes.answer, reply: `${output.text}\n\n${replyMessages.generalDisclaimer}`, faqId: null, documents: [], source: 'llm-umum' };
-  }
-  return { ...result, type: responseTypes.answer, reply: output.text, faqId: result.faqId ?? null, source: 'llm' };
-}
-
-export async function processMessageWithLlm(db, rawMessage, rawSessionToken, llm) {
-  const context = analyseMessage(db, rawMessage, rawSessionToken);
-  if (llm) context.result = await applyLlm(db, context.userText, context.result, llm);
-  return finishMessage(db, context);
-}
+export const processMessageWithLlm = (db, message, token, llm, context = {}) => processMessage(db, message, token, { ...context, llm });

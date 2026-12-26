@@ -17,12 +17,13 @@ export function findTotals(db) {
   };
 }
 
-export function findTopFaqs(db, limit) {
+// Dokumen yang paling sering dirujuk pada jawaban bot.
+export function findTopSources(db, limit) {
   return db.prepare(
-    `SELECT f.pertanyaan AS question, COUNT(p.id) AS total
-     FROM pesan_chat p JOIN faq f ON f.id = p.faq_id
-     WHERE p.pengirim = 'user' AND p.jenis_respons = 'jawaban'
-     GROUP BY f.id ORDER BY total DESC, f.id LIMIT ?`,
+    `SELECT json_extract(j.value, '$.title') AS title, COUNT(DISTINCT p.id) AS total
+     FROM pesan_chat p, json_each(p.sumber_json) j
+     WHERE p.pengirim = 'bot' AND p.sumber_json IS NOT NULL
+     GROUP BY json_extract(j.value, '$.documentId') ORDER BY total DESC, title LIMIT ?`,
   ).all(limit);
 }
 

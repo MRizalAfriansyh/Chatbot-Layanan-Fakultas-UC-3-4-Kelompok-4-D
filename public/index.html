@@ -36,6 +36,8 @@
 
   /* ---------- Sidebar ---------- */
   .sidebar { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+  .env-badge { background: #f59e0b; color: #1f1300; font: 700 11px/1 system-ui, sans-serif; letter-spacing: .08em; padding: 5px 8px; border-radius: 6px; text-transform: uppercase; }
+  .env-badge[hidden] { display: none; }
   .brand { padding: 20px 20px 16px; background: linear-gradient(135deg, var(--brand), var(--brand-2)); color: #fff; }
   .brand h1 { margin: 10px 0 2px; font-size: 18px; line-height: 1.25; }
   .brand p { margin: 0; font-size: 13px; opacity: .88; }
@@ -153,6 +155,23 @@
   .list li { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 14px; display: flex; justify-content: space-between; gap: 10px; }
   .list li small { color: var(--muted); white-space: nowrap; }
   .empty { color: var(--muted); font-size: 14px; }
+  .doc-tools { display: grid; gap: 10px; margin-bottom: 14px; }
+  .doc-tools .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .doc-tools select, .doc-tools input[type=text], .doc-tools input[type=file] { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; max-width: 100%; }
+  .kb-card { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--panel-2); display: grid; gap: 6px; margin-bottom: 8px; }
+  .kb-card .top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .kb-card b { font-size: 14px; }
+  .kb-card small { color: var(--muted); }
+  .kb-card .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .kb-card .acts button { padding: 4px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .kb-card .acts button:hover { border-color: var(--brand); }
+  .kb-card .acts button.danger { color: var(--danger); }
+  .chip { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; background: var(--brand-soft); color: var(--brand); white-space: nowrap; }
+  .chip.Pending { background: #fff3d6; color: #8a5a00; } .chip.Processing { background: #e3eefc; color: #1a54a8; } .chip.Failed { background: #fde3e0; color: #a02a1d; }
+  .chip.accessChip { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  .refs { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .refs summary { cursor: pointer; font-weight: 600; }
+  .refs blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--brand); background: var(--panel-2); border-radius: 0 8px 8px 0; }
   .key-form { display: flex; gap: 8px; margin-top: 8px; }
   .key-form input { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
 
@@ -207,6 +226,7 @@
     </div>
     <nav class="topics" id="topics"><h2>Topik layanan</h2></nav>
     <div class="side-actions">
+      <button class="btn" id="docsButton" type="button"><svg class="icon"><use href="#i-menu"/></svg>Kelola dokumen</button>
       <button class="btn" id="statsButton" type="button"><svg class="icon"><use href="#i-chart"/></svg>Statistik layanan</button>
       <a class="btn primary" id="contactButton" href="https://wa.me/" target="_blank" rel="noopener"><svg class="icon"><use href="#i-phone"/></svg>Hubungi staf TU</a>
     </div>
@@ -217,6 +237,7 @@
     <header class="chat-header">
       <button class="icon-btn menu-btn" id="menuButton" type="button" aria-label="Buka menu topik"><svg class="icon"><use href="#i-menu"/></svg></button>
       <div class="avatar"><svg class="icon"><use href="#i-chat"/></svg></div>
+      <span class="env-badge" id="envBadge" hidden></span>
       <div class="who"><strong>Asisten Fakultas</strong><span class="status"><i class="dot" id="statusDot"></i><span id="statusText">Online</span></span></div>
       <div class="tools">
         <button class="icon-btn" id="exportButton" type="button" title="Simpan percakapan" aria-label="Simpan percakapan"><svg class="icon"><use href="#i-download"/></svg></button>
@@ -241,6 +262,10 @@
   <div class="modal-head"><h2 id="statsTitle">Statistik layanan</h2><button class="icon-btn" id="statsClose" type="button" aria-label="Tutup"><svg class="icon"><use href="#i-close"/></svg></button></div>
   <div class="modal-body" id="statsBody"></div>
 </dialog>
+<dialog id="docsDialog" aria-labelledby="docsTitle">
+  <div class="modal-head"><h2 id="docsTitle">Dokumen sumber pengetahuan</h2><button class="icon-btn" id="docsClose" type="button" aria-label="Tutup"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="modal-body" id="docsBody"></div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -254,6 +279,15 @@
   let isSending = false;
   let menuData = { categories: [], popular: [] };
   let transcript = [];
+
+  // Penanda lingkungan: staging (atau lingkungan non-production lain) diberi lencana agar tidak tertukar dengan production
+  fetch('/api/health').then((r) => r.json()).then((h) => {
+    if (h && h.environment && h.environment !== 'production') {
+      el('envBadge').textContent = h.environment;
+      el('envBadge').hidden = false;
+      document.title = '[' + h.environment.toUpperCase() + '] ' + document.title;
+    }
+  }).catch(() => { /* lencana hanya tambahan */ });
 
   function readStore(key) { try { return localStorage.getItem(key); } catch { return null; } }
   function writeStore(key, value) { try { localStorage.setItem(key, value); } catch { /* penyimpanan dinonaktifkan */ } }
@@ -303,16 +337,43 @@
     log.querySelectorAll('.chips').forEach((node) => node.remove());
   }
 
+  // ---------- kunci akses (staf/admin), disimpan hanya selama tab terbuka ----------
+  function readSession(key) { try { return sessionStorage.getItem(key); } catch { return null; } }
+  function writeSession(key, value) { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch { /* diabaikan */ } }
+  function authHeaders(extra) { const key = readSession('accessKey'); return Object.assign({}, extra, key ? { 'x-access-key': key } : {}); }
+
+  // Dokumen dibuka lewat fetch agar kunci akses ikut terkirim; PDF dibuka pada halaman rujukan.
+  async function openDocument(doc) {
+    try {
+      const response = await fetch(doc.url, { headers: authHeaders() });
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      const href = URL.createObjectURL(blob) + (doc.type === 'pdf' && doc.page ? `#page=${doc.page}` : '');
+      window.open(href, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+    } catch { showToast('Dokumen tidak dapat dibuka (mungkin sudah dihapus atau akses ditolak)'); }
+  }
+
   function buildDocuments(documents) {
     const list = make('div', 'docs');
-    documents.filter((doc) => isSafeUrl(doc.url)).forEach((doc) => {
-      const link = make('a', 'doc'); link.href = doc.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    documents.filter((doc) => typeof doc.url === 'string' && doc.url.startsWith('/api/documents/')).forEach((doc) => {
+      const link = make('button', 'doc'); link.type = 'button'; link.style.textAlign = 'left'; link.style.width = '100%'; link.style.font = 'inherit'; link.style.cursor = 'pointer';
+      link.addEventListener('click', () => openDocument(doc));
       link.appendChild(make('span', 'file', (doc.type || 'file').slice(0, 4).toUpperCase()));
-      const name = make('span', 'name', doc.title); name.appendChild(make('small', '', 'Buka dokumen'));
+      const name = make('span', 'name', doc.title); name.appendChild(make('small', '', doc.detail || 'Buka dokumen'));
       link.append(name, svgIcon('chevron'));
       list.appendChild(link);
     });
     return list;
+  }
+
+  function buildReferences(sources) {
+    const box = make('details', 'refs'); box.appendChild(make('summary', '', `Referensi (${sources.length})`));
+    sources.forEach((source) => {
+      const quote = make('blockquote'); quote.appendChild(make('b', '', `${source.title} — ${source.detail}`));
+      quote.appendChild(make('div', '', `"${source.snippet}..."`)); box.appendChild(quote);
+    });
+    return box;
   }
 
   function buildActions(message) {
@@ -354,6 +415,7 @@
       bubble.appendChild(document.createTextNode(message.text));
       stack.appendChild(bubble);
       if (message.documents && message.documents.length) stack.appendChild(buildDocuments(message.documents));
+      if (message.sources && message.sources.length) stack.appendChild(buildReferences(message.sources));
       stack.appendChild(make('div', 'meta', formatTime(message.time)));
       if (isBot && message.messageId) stack.appendChild(buildActions(message));
     }
@@ -430,7 +492,7 @@
     const typingRow = addMessage({ role: 'bot', typing: true });
     try {
       const [response] = await Promise.all([
-        fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, sessionToken }) }),
+        fetch('/api/chat', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ message: text, sessionToken }) }),
         new Promise((resolve) => setTimeout(resolve, 450)), // jeda singkat agar indikator mengetik terlihat
       ]);
       const data = await response.json();
@@ -438,7 +500,7 @@
       if (!response.ok) {
         addMessage({ role: 'bot', text: data.error || 'Terjadi kesalahan.', isError: true, time: new Date().toISOString() });
       } else {
-        const botMessage = { role: 'bot', text: data.reply, type: data.type, documents: data.documents, messageId: data.messageId, time: new Date().toISOString() };
+        const botMessage = { role: 'bot', text: data.reply, type: data.type, documents: data.documents, sources: data.sources, messageId: data.messageId, time: new Date().toISOString() };
         transcript.push(botMessage); addMessage(botMessage);
         addSuggestions(data.suggestions, data.type === 'answer' ? 'Pertanyaan terkait' : data.type === 'fallback' ? 'Mungkin maksud Anda' : 'Coba tanyakan');
       }
@@ -498,7 +560,7 @@
     const kpis = make('div', 'kpis');
     kpis.append(kpi(stats.totals.questions, 'Pertanyaan masuk'), kpi(`${stats.answerRatePercent}%`, 'Berhasil dijawab'), kpi(`${stats.helpfulPercent}%`, 'Dinilai membantu'), kpi(stats.totals.sessions, 'Sesi percakapan'));
     statsBody.appendChild(kpis);
-    statsBody.append(make('h3', 'section-title', 'Pertanyaan terpopuler'), barList(stats.topFaqs, 'question'));
+    statsBody.append(make('h3', 'section-title', 'Dokumen paling sering dirujuk'), barList(stats.topSources, 'title'));
     statsBody.appendChild(make('h3', 'section-title', 'Belum terjawab (perlu ditinjau)'));
     const list = make('ul', 'list');
     if (!stats.unansweredQuestions.length) list.appendChild(make('li', 'empty', 'Tidak ada. Semua pertanyaan berhasil dijawab.'));
@@ -506,8 +568,9 @@
     statsBody.appendChild(list);
   }
   async function loadStats(adminKey) {
-    const response = await fetch('/api/stats', { headers: adminKey ? { 'x-admin-key': adminKey } : {} });
+    const response = await fetch('/api/stats', { headers: adminKey ? { 'x-access-key': adminKey } : authHeaders() });
     if (response.status === 401) return askAdminKey();
+    if (adminKey) writeSession('accessKey', adminKey);
     renderStats(await response.json());
   }
   function askAdminKey() {
@@ -523,6 +586,116 @@
     closeSidebar(); statsBody.textContent = 'Memuat...'; statsDialog.showModal();
     loadStats('').catch(() => { statsBody.textContent = 'Statistik tidak dapat dimuat.'; });
   });
+
+  // ---------- kelola dokumen (knowledge base) ----------
+  const docsDialog = el('docsDialog'), docsBody = el('docsBody');
+  let docsTimer = null;
+  el('docsClose').addEventListener('click', () => docsDialog.close());
+  docsDialog.addEventListener('close', () => { clearInterval(docsTimer); docsTimer = null; });
+  docsDialog.addEventListener('click', (event) => { if (event.target === docsDialog) docsDialog.close(); });
+
+  async function adminFetch(path, options) {
+    const response = await fetch(path, Object.assign({}, options, { headers: authHeaders(Object.assign({ 'Content-Type': 'application/json' }, options && options.headers)) }));
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) { const error = new Error(data.error || 'Permintaan gagal.'); error.status = response.status; throw error; }
+    return data;
+  }
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(new Error('Berkas tidak dapat dibaca.'));
+      reader.readAsDataURL(file);
+    });
+  }
+  function formatSize(bytes) { return bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
+
+  function askAccessKeyForDocs(message) {
+    clearInterval(docsTimer); docsBody.textContent = '';
+    docsBody.appendChild(make('p', '', message || 'Pengelolaan dokumen hanya untuk admin. Masukkan kunci admin.'));
+    const keyForm = make('form', 'key-form'); const keyInput = make('input'); keyInput.type = 'password'; keyInput.placeholder = 'Kunci admin'; keyInput.setAttribute('aria-label', 'Kunci admin');
+    const submit = make('button', 'btn primary', 'Buka'); submit.type = 'submit'; keyForm.append(keyInput, submit);
+    keyForm.addEventListener('submit', (event) => { event.preventDefault(); writeSession('accessKey', keyInput.value); loadDocs(); });
+    docsBody.appendChild(keyForm);
+  }
+
+  function docCard(doc) {
+    const card = make('div', 'kb-card');
+    const top = make('div', 'top'); const title = make('div'); title.append(make('b', '', doc.title), make('br'),
+      make('small', '', `${doc.fileName} · ${formatSize(doc.size)} · v${doc.version}${doc.initial ? ' · dokumen awal' : ''}`));
+    const chips = make('div'); chips.append(make('span', `chip ${doc.status}`, doc.status), document.createTextNode(' '), make('span', 'chip accessChip', `akses: ${doc.access}`));
+    top.append(title, chips); card.appendChild(top);
+    const info = doc.status === 'Indexed'
+      ? `${doc.chunks} potongan${doc.pages ? ` · ${doc.pages} halaman` : ''} · mode ${doc.indexMode}`
+      : doc.status === 'Failed' ? `Gagal: ${doc.error}` : 'Menunggu / sedang diproses...';
+    card.appendChild(make('small', '', info));
+    if (doc.note) card.appendChild(make('small', '', doc.note));
+    const acts = make('div', 'acts');
+    const action = (label, handler, danger) => { const b = make('button', danger ? 'danger' : '', label); b.type = 'button'; b.addEventListener('click', async () => { try { await handler(); } catch (error) { showToast(error.message); } loadDocs(true); }); acts.appendChild(b); };
+    action('Reindex', () => adminFetch(`/api/admin/documents/${doc.id}/reindex`, { method: 'POST' }));
+    action('Ubah akses', async () => {
+      const next = prompt('Hak akses (publik, staf, atau admin):', doc.access); if (!next) return;
+      await adminFetch(`/api/admin/documents/${doc.id}`, { method: 'PUT', body: JSON.stringify({ access: next.trim() }) });
+    });
+    action('Ubah judul', async () => {
+      const next = prompt('Judul dokumen:', doc.title); if (!next) return;
+      await adminFetch(`/api/admin/documents/${doc.id}`, { method: 'PUT', body: JSON.stringify({ title: next.trim() }) });
+    });
+    const replace = make('button', '', 'Ganti berkas'); replace.type = 'button';
+    replace.addEventListener('click', () => {
+      const picker = make('input'); picker.type = 'file'; picker.accept = '.pdf,.docx,.txt,.md';
+      picker.addEventListener('change', async () => {
+        if (!picker.files[0]) return;
+        try { await adminFetch(`/api/admin/documents/${doc.id}`, { method: 'PUT', body: JSON.stringify({ fileName: picker.files[0].name, contentBase64: await fileToBase64(picker.files[0]) }) }); showToast('Berkas diganti, indeks diperbarui'); }
+        catch (error) { showToast(error.message); }
+        loadDocs(true);
+      });
+      picker.click();
+    });
+    acts.appendChild(replace);
+    action('Hapus', async () => { if (!confirm(`Hapus "${doc.title}" dari knowledge base? Dokumen tidak akan dipakai lagi sebagai sumber jawaban.`)) return; await adminFetch(`/api/admin/documents/${doc.id}`, { method: 'DELETE' }); }, true);
+    card.appendChild(acts);
+    return card;
+  }
+
+  function renderDocs(data) {
+    docsBody.textContent = '';
+    const s = data.summary;
+    docsBody.appendChild(make('p', 'empty', `${s.documents} dokumen · ${s.indexed} Indexed · ${s.failed} Failed · ${s.chunks} potongan · embedding: ${s.embedding || 'tidak aktif (mode leksikal)'}`));
+    const tools = make('div', 'doc-tools'); const row = make('div', 'row');
+    const picker = make('input'); picker.type = 'file'; picker.accept = '.pdf,.docx,.txt,.md'; picker.setAttribute('aria-label', 'Berkas dokumen');
+    const titleInput = make('input'); titleInput.type = 'text'; titleInput.placeholder = 'Judul (opsional)'; titleInput.setAttribute('aria-label', 'Judul dokumen');
+    const access = make('select'); ['publik', 'staf', 'admin'].forEach((level) => { const option = make('option', '', `akses ${level}`); option.value = level; access.appendChild(option); });
+    const upload = make('button', 'btn primary', 'Unggah'); upload.type = 'button';
+    upload.addEventListener('click', async () => {
+      if (!picker.files[0]) return showToast('Pilih berkas PDF, DOCX, atau TXT dahulu');
+      upload.disabled = true;
+      try { await adminFetch('/api/admin/documents', { method: 'POST', body: JSON.stringify({ fileName: picker.files[0].name, contentBase64: await fileToBase64(picker.files[0]), title: titleInput.value, access: access.value }) }); showToast('Berkas diterima, sedang diproses'); }
+      catch (error) { showToast(error.message); }
+      upload.disabled = false; loadDocs(true);
+    });
+    row.append(picker, titleInput, access, upload); tools.appendChild(row);
+    const reindexAll = make('button', 'btn', 'Reindex semua dokumen'); reindexAll.type = 'button';
+    reindexAll.addEventListener('click', async () => { try { await adminFetch('/api/admin/documents/reindex-all', { method: 'POST' }); } catch (error) { showToast(error.message); } loadDocs(true); });
+    tools.appendChild(reindexAll); docsBody.appendChild(tools);
+    if (!data.documents.length) docsBody.appendChild(make('p', 'empty', 'Belum ada dokumen. Unggah dokumen agar chatbot punya sumber jawaban.'));
+    data.documents.forEach((doc) => docsBody.appendChild(docCard(doc)));
+    const busy = data.documents.some((doc) => doc.status === 'Pending' || doc.status === 'Processing');
+    clearInterval(docsTimer); docsTimer = busy ? setInterval(() => loadDocs(true), 2000) : null;
+  }
+
+  async function loadDocs(silent) {
+    try {
+      const me = await (await fetch('/api/me', { headers: authHeaders() })).json();
+      if (me.role !== 'admin') return askAccessKeyForDocs(readSession('accessKey') ? 'Kunci tidak valid atau bukan kunci admin.' : '');
+      renderDocs(await adminFetch('/api/admin/documents'));
+    } catch (error) {
+      if (error.status === 403) { docsBody.textContent = error.message; return; }
+      if (error.status === 401) return askAccessKeyForDocs('Kunci admin salah.');
+      if (!silent) docsBody.textContent = 'Daftar dokumen tidak dapat dimuat.';
+    }
+  }
+  el('docsButton').addEventListener('click', () => { closeSidebar(); docsBody.textContent = 'Memuat...'; docsDialog.showModal(); loadDocs(); });
 
   // ---------- inisialisasi ----------
   async function loadHistory() {
@@ -541,7 +714,7 @@
     if (!history.length) { renderWelcome(); }
     else {
       history.forEach((item) => {
-        const message = { role: item.role, text: item.text, type: item.type, documents: item.documents, messageId: item.role === 'bot' ? item.id : null, rating: item.rating, time: item.time };
+        const message = { role: item.role, text: item.text, type: item.type, documents: item.documents, sources: item.sources, messageId: item.role === 'bot' ? item.id : null, rating: item.rating, time: item.time };
         transcript.push(message); addMessage(message);
       });
       const day = make('div', 'day'); day.appendChild(make('span', '', 'Percakapan sebelumnya dipulihkan')); log.insertBefore(day, log.firstChild);

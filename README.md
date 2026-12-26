@@ -3,14 +3,25 @@
 Tugas Praktik RPL: Software Construction dan Good Coding Practices.
 Program Studi Teknik Informatika, UIN Syarif Hidayatullah Jakarta. Dosen: Dr. Dewi Khairani, M.Sc.
 
-Implementasi inti chatbot berdasarkan rancangan UTS: tanya jawab FAQ dengan keyword matching (UC-03) dan tautan dokumen (UC-04). Tanpa LLM, jawaban berasal dari FAQ statis di basis data.
+Chatbot menjawab pertanyaan dari dokumen yang diunggah (PDF, DOCX, TXT, MD) memakai RAG: ekstraksi teks, chunking, embedding Gemini, indeks hibrida (BM25 + vektor), lalu jawaban LLM yang hanya berdasar kutipan dokumen, lengkap dengan referensi dokumen dan halaman atau bagian. Tidak ada jawaban yang ditulis tetap di kode atau basis data. Bagian "Implementasi awal (UTS)" di bawah menjelaskan rancangan FAQ lama yang kini hanya tersisa sebagai menu pertanyaan contoh.
+
+## RAG dan knowledge base
+
+Alur: unggah dokumen -> status Pending -> Processing (ekstraksi, chunking, embedding) -> Indexed (atau Failed dengan pesan galat). Saat bertanya: pencarian BM25 + embedding (digabung RRF) -> bila tidak ada bagian relevan jawaban "tidak ditemukan" -> LLM menjawab dari kutipan -> server menyusun referensi dari kutipan yang dipakai. Tanpa LLM_API_KEY chatbot tetap berjalan dengan pencarian leksikal dan jawaban berupa kutipan langsung dokumen (diberi label).
+
+Variabel lingkungan: `LLM_API_KEY` (Gemini; juga untuk embedding), `LLM_MODEL` (bawaan gemini-flash-latest, boleh beberapa dipisah koma), `EMBEDDING_MODEL` (bawaan gemini-embedding-001; alternatif gemini-embedding-2), `EMBEDDING_DIMENSIONS` (768), `ADMIN_KEY` (admin: kelola dokumen dan statistik), `STAFF_KEY` (staf: dapat membaca dokumen berakses staf), `DB_FILE` (bawaan data/chatbot.db), `LLM_DEBUG=true`.
+
+Hak akses dokumen: publik, staf, admin. Dokumen awal: `knowledge/` (SK Rektor 1617/2024). Kelola dokumen lewat tombol "Kelola dokumen" (kunci admin) atau API `/api/admin/documents`. Verifikasi dengan Gemini asli: `npm run kb:verify`.
+
+Pemasangan: `npm install` (satu dependensi, `unpdf`, untuk membaca PDF), lalu `npm start`.
 
 ## Cara menjalankan
 
-Syarat: Node.js 22 atau lebih baru. Tanpa dependensi tambahan (memakai `node:sqlite` bawaan).
+Syarat: Node.js 22 atau lebih baru. `node:sqlite` bawaan; satu dependensi: `unpdf`.
 
 ```
-npm test        # menjalankan 12 pengujian otomatis
+npm install     # sekali saja (unpdf untuk PDF)
+npm test        # menjalankan 58 pengujian otomatis
 npm start       # buka http://localhost:3000
 ```
 
@@ -204,10 +215,6 @@ Dijalankan dengan `npm test`. Kolom Sesuai menunjukkan hasil setelah refactor. P
 | TC-12 | FR-08, FR-15 | Satu pertanyaan gagal dan satu berhasil; log_fallback berisi 1 baris, pesan_chat 4 baris | [x] |
 
 Expected result sama dengan actual result untuk seluruh kasus di atas (12 dari 12 lulus).
-Bukti hasil pengujian dan tampilan widget:
-![Hasil npm test](docs/hasil-test.png)
-![Tampilan widget](docs/widget.png)
-![Tampilan widget](docs/widget2.png)
 
 ## 5. Daftar kontribusi anggota
 
@@ -215,12 +222,10 @@ Isi kolom kontribusi sesuai pekerjaan yang benar-benar dilakukan masing-masing a
 
 | Nama | NIM | Kontribusi |
 |------|-----|------------|
-| Muhammad Rizal Afriansyah | 1251420052 | 25% |
-| Rafid Murtaza | 1251420053 | 25% |
-| Tubagus Dzaky Dharmawan | 1251420024 | 25% |
-| Zahran Muhammad Inayaturrahman | 1251420113 | 25% |
-
-
+| Muhammad Rizal Afriansyah | 1251420052 | |
+| Rafid Murtaza | 1251420053 | |
+| Tubagus Dzaky Dharmawan | 1251420024 | |
+| Zahran Muhammad Inayaturrahman | 1251420113 | |
 
 ## Pengembangan Lanjutan (Versi 2): Tampilan Baru dan Fitur Tambahan
 

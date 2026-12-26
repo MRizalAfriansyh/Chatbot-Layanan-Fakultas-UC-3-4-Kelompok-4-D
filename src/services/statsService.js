@@ -1,5 +1,5 @@
 // Ringkasan statistik untuk panel admin.
-import { findTotals, findTopFaqs, findUnreviewedFallbacks } from '../repositories/statsRepository.js';
+import { findTotals, findTopSources, findUnreviewedFallbacks } from '../repositories/statsRepository.js';
 
 const listSize = 5;
 
@@ -14,7 +14,7 @@ export function getStats(db) {
     totals,
     answerRatePercent: toPercent(totals.answered, totals.answered + totals.fallback),
     helpfulPercent: toPercent(totals.helpful, rated),
-    topFaqs: findTopFaqs(db, listSize),
+    topSources: findTopSources(db, listSize),
     unansweredQuestions: findUnreviewedFallbacks(db, listSize),
   };
 }

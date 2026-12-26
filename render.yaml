@@ -4,7 +4,7 @@ services:
     name: chatbot-layanan-fakultas
     runtime: node
     plan: free
-    buildCommand: echo "tidak ada dependensi untuk dipasang"
+    buildCommand: npm install --omit=dev
     startCommand: node --no-warnings src/server.js
     healthCheckPath: /api/health
     envVars:
