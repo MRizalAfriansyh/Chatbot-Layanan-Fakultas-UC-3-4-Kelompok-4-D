@@ -58,7 +58,7 @@ async function attemptModel({ apiKey, model, systemInstruction, prompt, schema, 
 }
 
 // model boleh berisi beberapa nama dipisah koma; dicoba berurutan. Satu nama dicoba dua kali.
-export function createLlmClient({ apiKey, model = 'gemini-flash-latest', timeoutMs = 20000, fetchImpl = fetch, retryDelayMs = 1000 } = {}) {
+export function createLlmClient({ apiKey, model = 'gemini-flash-lite-latest,gemini-flash-latest', timeoutMs = 45000, fetchImpl = fetch, retryDelayMs = 1000 } = {}) {
   if (!apiKey) return null;
   const models = String(model).split(',').map((name) => name.trim()).filter(Boolean);
   const attempts = models.length > 1 ? models : [models[0], models[0]];
