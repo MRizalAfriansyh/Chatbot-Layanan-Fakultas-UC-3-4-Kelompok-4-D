@@ -203,7 +203,10 @@ export function handleRequest(request, response) {
 export const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 
 // Di Vercel, fungsi serverless (api/index.js) memanggil handleRequest sendiri, jadi server tidak perlu listen.
-if (!process.env.VERCEL && isMainModule) {
+// Server selalu listen kecuali di Vercel (serverless) atau saat dimuat oleh pengujian node:test.
+// Pemeriksaan isMainModule saja tidak cukup: pada hosting dengan loader (mis. Passenger di cPanel), berkas ini dimuat bukan sebagai modul utama.
+const isTestRun = Boolean(process.env.NODE_TEST_CONTEXT);
+if (!process.env.VERCEL && !isTestRun) {
   defaultApp ??= createDefaultApp();
   const port = Number(process.env.PORT) || 3000;
   http.createServer(defaultApp).listen(port, '0.0.0.0', () => console.log(`Chatbot berjalan di http://localhost:${port}`));
